@@ -17,8 +17,8 @@
 
 ---
 
-> **Binaries only.** This repository distributes pre-compiled, obfuscated binaries.
-> The source code lives in a separate private repository and is not published here.
+> **Binaries only.** This repository distributes pre-compiled binaries. The source
+> code lives in a separate private repository and is not published here.
 
 ---
 
@@ -70,12 +70,12 @@ never executed:
 
 ### Windows
 
-**winget (Windows Package Manager)** — once published, the cleanest install.
-`winget` verifies the download hash and adds `isw` to your `PATH` automatically:
+**winget (Windows Package Manager)** — the cleanest install. `winget` verifies the
+download hash and adds `isw` to your `PATH` automatically:
 ```powershell
 winget install isw
 ```
-> Or by full id: `winget install TP202610017.ISW`.
+> Or by full id: `winget install TP202610017.isw`.
 
 **Easiest — double-click.** Download **`install.bat`** from the
 [latest release](https://github.com/TP202610017/framework-llm-releases/releases/latest)
@@ -337,6 +337,14 @@ isw scores -p . --signals   # the contribution of every signal to each file's EP
 isw scores -p . --spec      # every scoring parameter in effect: weights, knees, caps, bands
 ```
 
+`-p` may also name a **single file**. The project around it is still scanned, so
+`share_pct` keeps measuring that file's share of the whole project and its EPU
+matches what `analyze` and `hotspots` report; only that row is printed:
+
+```bash
+isw scores -p src/server/handlers.ts
+```
+
 `--spec` prints the parameter table the binary actually uses, so any published
 parameter set can be checked against the release.
 
@@ -521,6 +529,19 @@ Prints the fully resolved configuration. The API key is redacted — only
 isw config show
 ```
 
+### `interactive`
+
+**Tab-based dashboard (TUI)** — a persistent navigator over
+**Analyze · Optimize · Reports · Settings**. Running `isw` with no arguments opens
+it. Inside, `/` opens a command palette whose entries are derived from the live
+tab list, and subcommands run against the real terminal before the dashboard
+resumes.
+
+```bash
+isw            # same as isw interactive
+isw interactive
+```
+
 ### `version`
 
 Prints name, version, commit hash, and build date.
@@ -583,8 +604,8 @@ built from two components:
 
 - **Context score (`ctx`)** — density of expensive patterns (loops, I/O, database
   calls, regex, crypto) weighted by file size and nesting depth.
-- **Sharing penalty (`share`)** — how widely the file is reused, which multiplies
-  its weight across the system.
+- **Share score (`share`)** — the file's share of the project's source lines, mapped
+  through the share bands. A big file carries more of whatever the project does.
 
 ```
 EPU = round( 1 + 9 * (0.6 * ctx_score + 0.4 * share_score) , 2)
