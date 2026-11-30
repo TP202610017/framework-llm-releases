@@ -7,7 +7,7 @@
 
 <img src="logo.svg" alt="ISW" width="300">
 
-**Energy-aware code analysis and LLM-assisted optimization framework**
+**Static prioritization of resource-consumption hotspots, with LLM-assisted optimization**
 
 ![release](https://img.shields.io/github/v/release/TP202610017/framework-llm-releases?color=4a9eff&label=latest)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-5c9e6b)
@@ -31,7 +31,7 @@
 - [How it works](#how-it-works)
 - [Commands](#commands)
 - [Configuration](#configuration)
-- [EPU — Energy Points per Use](#epu--energy-points-per-use)
+- [EPU — Efficiency Prioritization Unit](#epu--efficiency-prioritization-unit)
 - [Output formats](#output-formats)
 - [Command aliases](#command-aliases)
 - [Platforms](#platforms)
@@ -41,20 +41,28 @@
 
 ## What is `isw`?
 
-`isw` is a command-line tool that helps developers **understand and reduce the
-computational cost of their codebases**. It works in two layers:
+`isw` is a command-line tool that helps developers **decide which files to look at
+first** when they want to reduce the computational cost of a codebase. It works in two
+layers:
 
-**Offline analysis** — no network, no API key required:
+**Offline analysis** — no network, no API key required, and the analysed project is
+never executed:
 - Scans source files across JavaScript, TypeScript, Python, Java, C, C++, and C#
-- Scores every file with the **EPU metric** (Energy Points per Use, 1.0–10.0)
-- Ranks hotspots by their estimated energy impact
+- Scores every file with the **EPU indicator** (Efficiency Prioritization Unit, 1.0–10.0)
+- Ranks candidate hotspots by that score, relative to the rest of the project
+- Reports lines of code and cyclomatic complexity next to EPU, so the ranking can be
+  compared against simpler metrics
 - Checks that the ranking is robust to parameter changes (sensitivity analysis)
-- Measures real runtime, CPU, and RAM by running your project (Intel RAPL energy on Linux)
 
 **LLM-assisted optimization** — opt-in, requires your own API key:
 - Runs a structural codemod pass and ranks every fixable hotspot
 - Proposes concrete, developer-supervised changes
 - Never writes a file without `--apply`; dry-run is always the default
+
+> **EPU is not a measurement.** It is a static, within-project prioritization score:
+> it tells you where to look, not how much anything costs. `isw` does not estimate or
+> report energy. To observe a real effect, run `isw measure`, which executes a command
+> you give it and reports its duration, CPU and peak RAM.
 
 ---
 
@@ -200,7 +208,7 @@ Remove-Item -Force .\isw.yaml -ErrorAction SilentlyContinue
 # 1. Get a feel for the project
 isw analyze -p .
 
-# 2. Find the files with the biggest energy footprint
+# 2. Find the files to look at first
 isw hotspots -p .
 
 # 3. See how robust that ranking is
@@ -228,12 +236,12 @@ configure yourself.
    (overview)   (resources)  (EPU rank)   (is the rank   (preview / apply
                                            trustworthy?)   structural fixes)
                                   │
-                              measure  ── run the project for REAL CPU/RAM/energy
+                              measure  ── run a command for REAL time / CPU / RAM
 ```
 
-Start with `analyze`/`hotspots` to see where the cost is, confirm the ranking is
-stable with `sensitivity`, optionally ground it in a real run with `measure`,
-then use `optimize` to act on it.
+Start with `analyze`/`hotspots` to see which files to look at first, confirm the
+ranking is stable with `sensitivity`, optionally ground it in a real run with
+`measure`, then use `optimize` to act on it.
 
 ---
 
@@ -275,23 +283,23 @@ Go        .go        33     195403  100.00
 
 ### `hotspots`
 
-**Energy ranking** — every non-test source file scored and ordered by impact.
-`SCORE` is the 0–10 energy score; `CEE-kWh` is the estimated energy per run.
-These are the best candidates for optimization.
+**Prioritization ranking** — every non-test source file scored and ordered by EPU.
+`SCORE` is the 0–10 prioritization score, relative to the rest of this project.
+These are the best candidates to inspect first.
 
 ```bash
 isw hotspots -p .
 ```
 
 ```
-SCORE   CEE-kWh          LINES  PATH
------   -------          -----  ----
-5.7/10  0.000000067 kWh  975    codemod/node_ast.go
-5.1/10  0.000000060 kWh  871    behavioural_validator.go
-3.9/10  0.000000032 kWh  468    codemod/python_ast.go
-3.9/10  0.000000025 kWh  368    codemod/c_scan.go
-3.8/10  0.000000038 kWh  552    lang_validator.go
-3.6/10  0.000000019 kWh  282    treesitter/cpp_walk.go
+SCORE   LINES  PATH
+-----   -----  ----
+5.7/10  975    codemod/node_ast.go
+5.1/10  871    behavioural_validator.go
+3.9/10  468    codemod/python_ast.go
+3.9/10  368    codemod/c_scan.go
+3.8/10  552    lang_validator.go
+3.6/10  282    treesitter/cpp_walk.go
 ```
 
 Show only some severities (`critical`, `moderate`, `low`) — works for the
@@ -307,18 +315,30 @@ isw hotspots -p . --severity critical
 ### `scores`
 
 **Full EPU breakdown** — one row per file with the raw components behind the
-score. Ideal for exporting to a spreadsheet or your own analysis.
+score, alongside lines of code and cyclomatic complexity so the ranking can be
+compared with simpler metrics. Ideal for exporting to a spreadsheet or your own
+analysis.
 
 ```bash
 isw scores -p . -o csv
 ```
 
 ```
-epu,ctx_score,share_score,share_epu,energy_score,cee_kwh_per_run,share_pct,lines,bytes,path
-6.2,0.4518,0.7778,8.00,8,0.000000086376,19.78,1156,37120,engine.go
-5.0,0.4398,0.4556,5.10,5,0.000000029963,6.86,401,16811,context.go
-4.4,0.3414,0.4444,5.00,5,0.000000028543,6.54,382,11868,optimization_ranker.go
+epu,ctx_score,share_score,share_epu,share_pct,lines,bytes,path
+6.2,0.4518,0.7778,8.00,19.78,1156,37120,engine.go
+5.0,0.4398,0.4556,5.10,6.86,401,16811,context.go
+4.4,0.3414,0.4444,5.00,6.54,382,11868,optimization_ranker.go
 ```
+
+Two flags make the computation inspectable:
+
+```bash
+isw scores -p . --signals   # the contribution of every signal to each file's EPU
+isw scores -p . --spec      # every scoring parameter in effect: weights, knees, caps, bands
+```
+
+`--spec` prints the parameter table the binary actually uses, so any published
+parameter set can be checked against the release.
 
 ### `sensitivity`
 
@@ -349,9 +369,8 @@ files=70 · min Kendall-tau=0.963 · min top-10 retention=0.90
 ### `measure`
 
 **Real measurement** — runs a command in the project and samples CPU and RAM
-during execution, returning measured energy (CEM-kWh). On Linux with Intel RAPL
-the energy is read from hardware; on Windows/macOS it falls back to a parametric
-estimate, clearly labelled.
+during execution. This is the only command that executes your code, and it runs
+exactly the command you give it; the analysis and the EPU ranking never do.
 
 ```bash
 isw measure -c "go test ./..." -p .
@@ -364,12 +383,11 @@ isw measure -c "python main.py" --sample-interval 50ms
 | `-p, --path`        | `.`     | Working directory for the command            |
 | `--sample-interval` | `100ms` | CPU/RAM sampling interval                     |
 
-| Field           | Linux (RAPL)   | Windows / macOS        |
-|-----------------|----------------|------------------------|
-| Wall time       | measured       | measured               |
-| CPU time        | measured       | measured               |
-| Peak RAM        | measured       | measured               |
-| Energy          | measured (HW)  | estimated (parametric) |
+| Field     | Reported |
+|-----------|----------|
+| Wall time | measured |
+| CPU time  | measured |
+| Peak RAM  | measured |
 
 ### `optimize`
 
@@ -390,6 +408,24 @@ isw optimize -p . --apply
 The report distinguishes hotspots detected, candidates ranked
 (score / confidence / risk), patches generated, patches actually applied, and
 report-only opportunities the tool intentionally never auto-applies.
+
+Three flags exist for reproducible experiments:
+
+| Flag                      | Description                                                        |
+|---------------------------|--------------------------------------------------------------------|
+| `--eval-profile <file>`   | Pins provider, model and engine, and fails instead of falling back to the offline mock when the model cannot be reached |
+| `--save-prompts`          | Keeps the full prompt and response of every LLM call                |
+| `--no-epu-guidance`       | Optimizes for general runtime efficiency without showing the model any EPU information, so a guided run can be compared with an uninformed one |
+
+### `suggestions`
+
+**What the agent proposed, and what happened to it** — every suggestion from a
+run, whether it was applied, declined or rejected and why, with the tokens and
+cost of each run.
+
+```bash
+isw suggestions -p .
+```
 
 ### `refactor`
 
@@ -457,17 +493,17 @@ notes           simulated benchmark; replace with real probe
 
 ### `calibrate`
 
-**Criterion validity** — reads a paired CSV of EPU scores and measured energy,
-fits a linear model, and reports Pearson-r, R², and a verdict on how well EPU
-predicts real energy.
+**Criterion validity** — reads a paired CSV of EPU scores and an independently
+measured cost column, fits a linear model, and reports Pearson-r, R², and a
+verdict on how well EPU tracks that measurement.
 
 ```bash
-isw calibrate --data measurements.csv --epu-col epu --energy-col joules
+isw calibrate --data measurements.csv --epu-col epu --cost-col cpu_seconds
 ```
 
 ### `baseline` / `rollback`
 
-`baseline` manages the saved energy baseline used to compare a project before and
+`baseline` manages the saved EPU baseline used to compare a project before and
 after a refactor; `rollback` (aliases `undo`, `rb`) reverts a previously applied
 change set.
 
@@ -519,7 +555,7 @@ Place it in your project root, or pass `--config path/to/isw.yaml`:
 ```yaml
 llm:
   provider: claude          # mock | claude | openai | gemini
-  model: claude-haiku-4-5
+  model: claude-haiku-5-5
 
 refactor:
   dry_run: true
@@ -540,15 +576,15 @@ default) everything works with no key and no network.
 
 ---
 
-## EPU — Energy Points per Use
+## EPU — Efficiency Prioritization Unit
 
-EPU is the core metric. Each source file gets a score from **1.0** (minimal
-footprint) to **10.0** (high energy impact), built from two components:
+EPU is the core indicator. Each source file gets a score from **1.0** to **10.0**,
+built from two components:
 
 - **Context score (`ctx`)** — density of expensive patterns (loops, I/O, database
   calls, regex, crypto) weighted by file size and nesting depth.
 - **Sharing penalty (`share`)** — how widely the file is reused, which multiplies
-  its cost across the system.
+  its weight across the system.
 
 ```
 EPU = round( 1 + 9 * (0.6 * ctx_score + 0.4 * share_score) , 2)
@@ -566,6 +602,15 @@ EPU = 1 + 9 * (0.6 * 0.4518 + 0.4 * 0.7778)
 Both components pass through a saturation function that compresses extreme values,
 which is what makes the ranking robust to parameter choices — exactly what the
 `sensitivity` command verifies.
+
+Signals are counted on a **canonical rendering** of each file: comments removed,
+literals collapsed, one statement per line. Reformatting or minifying code does
+not change its score.
+
+**What EPU is not.** It is a relative, within-project ranking, not a physical
+quantity and not a prediction of how much a file costs to run. A lower EPU after
+a change means the structural signals the indicator counts went down; it does not
+by itself mean the program got faster or cheaper. Use `isw measure` for that.
 
 ---
 
@@ -609,7 +654,8 @@ isw report   -p . -o json > report.json
 | `config`      | `c`           |
 | `version`     | `v`           |
 
-`calibrate` has no short alias.
+`calibrate` has no short alias. The `energy` alias for `optimize` is kept for
+backward compatibility with scripts written against earlier versions.
 
 ---
 
